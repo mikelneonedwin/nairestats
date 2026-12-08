@@ -731,6 +731,19 @@ function getInitialViewMode(): ViewMode {
   return "bar";
 }
 
+function topKeyByTokens(entries: Record<string, UsageRow[]>): string {
+  let best = "";
+  let bestTokens = -1;
+  for (const [key, rows] of Object.entries(entries)) {
+    const total = rows.reduce((sum, row) => sum + row.tokens, 0);
+    if (total > bestTokens) {
+      best = key;
+      bestTokens = total;
+    }
+  }
+  return best;
+}
+
 export function UsageDashboard({ data }: { data: UsageData }) {
   const [viewMode, setViewMode] = useState<ViewMode>(getInitialViewMode);
 
@@ -765,14 +778,19 @@ export function UsageDashboard({ data }: { data: UsageData }) {
     () => Object.keys(data.providerModels).sort(),
     [data.providerModels],
   );
-
-  const [selectedProvider, setSelectedProvider] = useState<string>(
-    availableProviders[0] ?? "",
+  const defaultProvider = useMemo(
+    () => topKeyByTokens(data.providerModels),
+    [data.providerModels],
   );
+  const [selectedProvider, setSelectedProvider] = useState<string>(defaultProvider);
 
+  const activeSelectedProvider =
+    selectedProvider && availableProviders.includes(selectedProvider)
+      ? selectedProvider
+      : defaultProvider;
   const selectedProviderRows = useMemo(
-    () => (selectedProvider ? data.providerModels[selectedProvider] ?? [] : []),
-    [data.providerModels, selectedProvider],
+    () => (activeSelectedProvider ? data.providerModels[activeSelectedProvider] ?? [] : []),
+    [data.providerModels, activeSelectedProvider],
   );
 
   const selectedProviderTokens = useMemo(
@@ -785,13 +803,12 @@ export function UsageDashboard({ data }: { data: UsageData }) {
     () => Object.keys(data.modelUsers).sort((a, b) => a.localeCompare(b)),
     [data.modelUsers],
   );
-  const [selectedModel, setSelectedModel] = useState<string>(
-    availableModels[0] ?? "",
-  );
+  const defaultModel = useMemo(() => topKeyByTokens(data.modelUsers), [data.modelUsers]);
+  const [selectedModel, setSelectedModel] = useState<string>(defaultModel);
   const activeSelectedModel =
     selectedModel && availableModels.includes(selectedModel)
       ? selectedModel
-      : (availableModels[0] ?? "");
+      : defaultModel;
   const selectedModelRows = useMemo(
     () => (activeSelectedModel ? data.modelUsers[activeSelectedModel] ?? [] : []),
     [data.modelUsers, activeSelectedModel],
@@ -806,13 +823,15 @@ export function UsageDashboard({ data }: { data: UsageData }) {
     () => Object.keys(data.providerUsers).sort((a, b) => a.localeCompare(b)),
     [data.providerUsers],
   );
-  const [selectedProviderUser, setSelectedProviderUser] = useState<string>(
-    availableProviderUsers[0] ?? "",
+  const defaultProviderUser = useMemo(
+    () => topKeyByTokens(data.providerUsers),
+    [data.providerUsers],
   );
+  const [selectedProviderUser, setSelectedProviderUser] = useState<string>(defaultProviderUser);
   const activeSelectedProviderUser =
     selectedProviderUser && availableProviderUsers.includes(selectedProviderUser)
       ? selectedProviderUser
-      : (availableProviderUsers[0] ?? "");
+      : defaultProviderUser;
   const selectedProviderUserRows = useMemo(
     () => (activeSelectedProviderUser ? data.providerUsers[activeSelectedProviderUser] ?? [] : []),
     [data.providerUsers, activeSelectedProviderUser],
@@ -984,33 +1003,13 @@ export function UsageDashboard({ data }: { data: UsageData }) {
         />
       )}
 
-      <TableSection
-        id="regions"
-        title="American vs Chinese vs Other models"
-        columnTitle="Region"
-        rows={data.regions}
-        viewMode={viewMode}
-        onViewModeChange={handleViewModeChange}
-        note="Model token consumption categorized by originating region of the lab or provider."
-      />
-
-      <TableSection
-        id="weights"
-        title="Open Weight vs Closed Weight models"
-        columnTitle="Architecture"
-        rows={data.weights}
-        viewMode={viewMode}
-        onViewModeChange={handleViewModeChange}
-        note="Comparison between publicly released model weights (e.g. Llama, Gemma, DeepSeek, Qwen) and proprietary closed API models."
-      />
-
       <section className="usage-section provider-section">
-        {selectedProvider && (
+        {activeSelectedProvider && (
           <TableSection
-            id={`provider-${selectedProvider.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+            id={`provider-${activeSelectedProvider.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
             title={
               <Select
-                value={selectedProvider}
+                value={activeSelectedProvider}
                 onValueChange={(v) => v && setSelectedProvider(v)}
               >
                 <SelectTrigger className="provider-select-trigger" aria-label="Select provider">
@@ -1031,13 +1030,33 @@ export function UsageDashboard({ data }: { data: UsageData }) {
             onViewModeChange={handleViewModeChange}
             note={
               <>
-                All models recorded for {selectedProvider} totaling{" "}
+                All models recorded for {activeSelectedProvider} totaling{" "}
                 <TokenValue value={selectedProviderTokens} /> tokens.
               </>
             }
           />
         )}
       </section>
+
+      <TableSection
+        id="regions"
+        title="American vs Chinese vs Other models"
+        columnTitle="Region"
+        rows={data.regions}
+        viewMode={viewMode}
+        onViewModeChange={handleViewModeChange}
+        note="Model token consumption categorized by originating region of the lab or provider."
+      />
+
+      <TableSection
+        id="weights"
+        title="Open Weight vs Closed Weight models"
+        columnTitle="Architecture"
+        rows={data.weights}
+        viewMode={viewMode}
+        onViewModeChange={handleViewModeChange}
+        note="Comparison between publicly released model weights (e.g. Llama, Gemma, DeepSeek, Qwen) and proprietary closed API models."
+      />
     </main>
   );
 }
