@@ -9,11 +9,11 @@ const MODEL_LABS: readonly [RegExp, string][] = [
   [/^kimi-/, "Moonshot AI"],
   [/^nemotron-/, "NVIDIA"],
   [/^mimo-/, "Xiaomi"],
-  [/^(?:muse-|llama-)/, "Meta"],
+  [/^(?:muse-|llama-|crouton-alpha$)/, "Meta"],
   [/^ling-/, "Inclusion AI"],
   [/^(?:mistral|codestral|devstral|ministral|pixtral)-/, "Mistral AI"],
-  [/^(?:command|aya)-/, "Cohere"],
-  [/^phi-/, "Microsoft"],
+  [/^(?:command|aya|north-)/, "Cohere"],
+  [/^(?:phi-|mai-)/, "Microsoft"],
   [/^grok-/, "xAI"],
   [/^sonar-/, "Perplexity"],
   [/^nova-/, "Amazon"],
@@ -21,6 +21,12 @@ const MODEL_LABS: readonly [RegExp, string][] = [
   [/^ernie-/, "Baidu"],
   [/^step-/, "StepFun"],
   [/^internlm-/, "Shanghai AI Lab"],
+  [/^swe-/, "Cognition"],
+  [/^inkling-/, "Thinking Machines"],
+  [/^flint-/, "Recursive"],
+  [/^hy\d/, "Tencent"],
+  [/^space-bunny$/, "MiniMax"],
+  [/^kilo-/, "Kilo"],
 ];
 
 const PROVIDER_PREFIX_LABS: readonly [RegExp, string][] = [
@@ -29,6 +35,8 @@ const PROVIDER_PREFIX_LABS: readonly [RegExp, string][] = [
   [/^z-ai\//, "Z.ai"],
   [/^(?:alibaba|qwen)\//, "Alibaba"],
   [/^nvidia\//, "NVIDIA"],
+  [/^baidu\//, "Baidu"],
+  [/^kilo\//, "Kilo"],
 ];
 
 const MODEL_ALIASES = new Map([
@@ -36,6 +44,10 @@ const MODEL_ALIASES = new Map([
   ["gemini-4-argon-s", "gemini-4-argon"],
   ["gemini-3.8-flash-k", "gemini-3.8-flash"],
   ["gemini-3-8-flash-k", "gemini-3.8-flash"],
+  ["gemini-3.8-flash-h", "gemini-3.8-flash"],
+  ["gemini-3-8-flash-h", "gemini-3.8-flash"],
+  ["gemini-3.8-flash-q", "gemini-3.8-flash"],
+  ["gemini-3-8-flash-q", "gemini-3.8-flash"],
 ]);
 
 const ACRONYMS = new Map([
@@ -49,6 +61,7 @@ const ACRONYMS = new Map([
   ["it", "IT"],
   ["kimi", "Kimi"],
   ["llama", "Llama"],
+  ["mai", "MAI"],
   ["mini", "Mini"],
   ["minimax", "MiniMax"],
   ["nemotron", "Nemotron"],
@@ -58,6 +71,7 @@ const ACRONYMS = new Map([
   ["qwen", "Qwen"],
   ["sonnet", "Sonnet"],
   ["super", "Super"],
+  ["swe", "SWE"],
   ["vl", "VL"],
 ]);
 
@@ -70,19 +84,20 @@ export function normalizeModelId(model: string): string {
     .replace(/^~/, "")
     .replace(/^(?:global|us)\./, "")
     .replace(
-      /^(?:antigravity-|deepseek\/|nvidia\/|alibaba\/|minimax\/|qwen\/|z-ai\/|cline-free\/|reflection\/|moonshotai\.)/,
+      /^(?:antigravity-|deepseek\/|nvidia\/|alibaba\/|minimax\/|qwen\/|z-ai\/|cline-free\/|reflection\/|moonshotai\.|baidu\/)/,
       "",
     )
     .replace(/^gemini-(\d+)p(\d+)-/, "gemini-$1.$2-")
     .replace(/:free$/, "")
-    .replace(/-free$/, "");
+    .replace(/-free$/, "")
+    .replace(/\/free$/, "");
 
   if (id.startsWith("claude-")) {
     id = id.replace(/-20\d{6}$/, "").replace(/-(?:thinking|medium|high|low)$/, "");
   }
 
   if (id.startsWith("gemini-")) {
-    id = id.replace(/(?:-(?:control|tiered|trial|exp-[a-z]|n|k|low|medium|high))+$/, "");
+    id = id.replace(/(?:-(?:control|tiered|trial|exp-[a-z]|h|k|n|q|low|medium|high))+$/, "");
   }
 
   if (id.startsWith("gpt-oss-") || id.startsWith("swe-")) {
