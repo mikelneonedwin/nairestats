@@ -47,6 +47,7 @@ type BoardPage = {
   totalEntries: number;
 };
 type Profile = {
+  activeDays?: number;
   byModel: { model: string; tokens: number }[];
   totals: { total: number };
 };
@@ -62,8 +63,17 @@ export type UsageRow = {
   tokens: number;
   share: number;
   users: number;
+  rank?: number;
   handle?: string;
   avatarUrl?: string | null;
+};
+export type ThroughputRow = {
+  name: string;
+  handle: string;
+  avatarUrl: string | null;
+  tokensPerDay: number;
+  totalTokens: number;
+  activeDays: number;
 };
 
 export type UsageData = {
@@ -75,6 +85,7 @@ export type UsageData = {
   providerModels: Record<string, UsageRow[]>;
   modelUsers: Record<string, UsageRow[]>;
   providerUsers: Record<string, UsageRow[]>;
+  throughput: ThroughputRow[];
   totalTokens: number;
   activeUsers: number;
   observedTokens: number;
@@ -126,12 +137,18 @@ function isProfile(value: unknown): value is Profile {
     return false;
   }
 
-  return value.byModel.every(
-    (item: unknown) =>
-      isRecord(item) &&
-      typeof item.model === "string" &&
-      item.model.length > 0 &&
-      isNonNegativeNumber(item.tokens),
+  return (
+    value.byModel.every(
+      (item: unknown) =>
+        isRecord(item) &&
+        typeof item.model === "string" &&
+        item.model.length > 0 &&
+        isNonNegativeNumber(item.tokens),
+    ) &&
+    (value.activeDays === undefined ||
+      (typeof value.activeDays === "number" &&
+        Number.isInteger(value.activeDays) &&
+        value.activeDays >= 0))
   );
 }
 
@@ -482,6 +499,25 @@ export async function getUsageData(): Promise<UsageData> {
     });
   }
 
+  const throughput = profiles
+    .flatMap(({ handle, profile }) => {
+      const activeDays = profile.activeDays ?? 0;
+      const totalTokens = profile.totals.total;
+      if (activeDays <= 0 || totalTokens <= 0) return [];
+      const info = userInfoMap.get(handle);
+      return [
+        {
+          name: info?.name || handle,
+          handle,
+          avatarUrl: info?.avatarUrl ?? null,
+          tokensPerDay: totalTokens / activeDays,
+          totalTokens,
+          activeDays,
+        },
+      ];
+    })
+    .sort((a, b) => b.tokensPerDay - a.tokensPerDay);
+
   const now = new Date();
   const nextRefresh = new Date(now.getTime() + CACHE_SECONDS * 1000);
 
@@ -494,6 +530,7 @@ export async function getUsageData(): Promise<UsageData> {
     providerModels,
     modelUsers,
     providerUsers,
+    throughput,
     totalTokens,
     activeUsers,
     observedTokens,
