@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { UsageData } from "@/lib/usage-data";
+import type { ThroughputRow, UsageData } from "@/lib/usage-data";
 
 const INTEGER_FORMAT = new Intl.NumberFormat("en-US");
 const SHORT_FORMAT = new Intl.NumberFormat("en-US", {
@@ -357,7 +357,7 @@ function BarChart({
         const color = CHART_PALETTE[index % CHART_PALETTE.length];
         return (
           <div key={`${item.name}-${index}`} className="bar-chart-row">
-            <span className="bar-chart-rank">#{index + 1}</span>
+            <span className="bar-chart-rank">#{item.rank ?? index + 1}</span>
             <div className="bar-chart-label" title={item.name}>
               {item.avatarUrl !== undefined ? (
                 <a
@@ -720,6 +720,243 @@ function TableSection({
   );
 }
 
+type ThroughputSortKey =
+  | "rank"
+  | "name"
+  | "tokensPerDay"
+  | "totalTokens"
+  | "activeDays";
+
+function ThroughputSection({
+  rows,
+  note,
+  viewMode,
+  onViewModeChange,
+}: {
+  rows: ThroughputRow[];
+  note: ReactNode;
+  viewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode, originElement?: HTMLElement | null) => void;
+}) {
+  const [sortKey, setSortKey] = useState<ThroughputSortKey>("rank");
+  const [sortDirection, setSortDirection] = useState<1 | -1>(1);
+  const [query, setQuery] = useState("");
+
+  const numberedRows = useMemo(
+    () => rows.map((row, index) => ({ ...row, rank: index + 1 })),
+    [rows],
+  );
+
+  const filteredRows = useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return numberedRows;
+    return numberedRows.filter(
+      (row) =>
+        row.name.toLowerCase().includes(trimmed) ||
+        row.handle.toLowerCase().includes(trimmed),
+    );
+  }, [numberedRows, query]);
+
+  const totalTokensPerDay = useMemo(
+    () => rows.reduce((sum, row) => sum + row.tokensPerDay, 0),
+    [rows],
+  );
+  const chartItems = useMemo<UsageRow[]>(
+    () =>
+      filteredRows.map((row) => {
+        const tokens = Math.round(row.tokensPerDay);
+        return {
+          name:
+            row.handle && row.handle !== row.name
+              ? `${row.name} (@${row.handle})`
+              : `@${row.handle}`,
+          tokens,
+          share: totalTokensPerDay ? (tokens / totalTokensPerDay) * 100 : 0,
+          users: 1,
+          rank: row.rank,
+          handle: row.handle,
+          avatarUrl: row.avatarUrl,
+        };
+      }),
+    [filteredRows, totalTokensPerDay],
+  );
+
+  const sortedRows = useMemo(
+    () =>
+      [...filteredRows].sort((a, b) => {
+        let comparison = 0;
+        if (sortKey === "name") comparison = a.name.localeCompare(b.name);
+        else comparison = a[sortKey] - b[sortKey];
+        return comparison * sortDirection || a.rank - b.rank;
+      }),
+    [filteredRows, sortDirection, sortKey],
+  );
+
+  const maxTokensPerDay = useMemo(
+    () => Math.max(...rows.map((row) => row.tokensPerDay), 0),
+    [rows],
+  );
+
+  const columns: { key: ThroughputSortKey; label: string; className: string }[] = [
+    { key: "rank", label: "#", className: "rk" },
+    { key: "name", label: "User", className: "" },
+    { key: "tokensPerDay", label: "Tokens / day", className: "n" },
+    { key: "totalTokens", label: "Total tokens", className: "n" },
+    { key: "activeDays", label: "Active days", className: "n" },
+  ];
+
+  return (
+    <section className="usage-section" aria-labelledby="throughput-heading">
+      <div className="section-head">
+        <h2 id="throughput-heading">User throughput</h2>
+        <SectionViewToggle
+          mode={viewMode}
+          onChange={onViewModeChange}
+          id="throughput"
+        />
+      </div>
+      <p className="note">{note}</p>
+      <div className="section-search-row">
+        <BoardSearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder="Search users..."
+          ariaLabel="Search User throughput"
+        />
+      </div>
+
+      {viewMode === "table" ? (
+        <div className="wrap" tabIndex={0}>
+          <table aria-label="User throughput table">
+            <thead>
+              <tr>
+                {columns.map((column) => {
+                  const key = column.key;
+                  const active = sortKey === key;
+                  return (
+                    <th
+                      key={key}
+                      className={column.className}
+                      scope="col"
+                      aria-sort={
+                        active
+                          ? sortDirection === 1
+                            ? "ascending"
+                            : "descending"
+                          : undefined
+                      }
+                    >
+                      <button
+                        className="table-sort"
+                        type="button"
+                        onClick={() => {
+                          if (sortKey === key) {
+                            setSortDirection(sortDirection === 1 ? -1 : 1);
+                            return;
+                          }
+                          setSortKey(key);
+                          setSortDirection(key === "name" || key === "rank" ? 1 : -1);
+                        }}
+                      >
+                        {column.label}
+                        <span className="sort-arrow" aria-hidden="true">
+                          {active ? (sortDirection === 1 ? "▲" : "▼") : ""}
+                        </span>
+                      </button>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {sortedRows.length === 0 ? (
+                <tr>
+                  <td colSpan={columns.length} className="empty-search">
+                    No matching users found.
+                  </td>
+                </tr>
+              ) : (
+                sortedRows.map((row) => (
+                  <tr key={row.handle}>
+                    <td className="rk">{row.rank}</td>
+                    <td>
+                      <div className="user-cell">
+                        <a
+                          href={`https://github.com/${encodeURIComponent(row.handle)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="user-avatar-wrap"
+                          aria-label={`View ${row.name}'s GitHub profile`}
+                        >
+                          {row.avatarUrl ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={row.avatarUrl}
+                              alt={row.name}
+                              className="user-avatar"
+                              width={32}
+                              height={32}
+                              loading="lazy"
+                            />
+                          ) : (
+                            <span className="user-avatar-fallback">
+                              {row.handle.slice(0, 2).toUpperCase()}
+                            </span>
+                          )}
+                        </a>
+                        <span className="user-info">
+                          <a
+                            href={`https://github.com/${encodeURIComponent(row.handle)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="user-display-name"
+                          >
+                            {row.name}
+                          </a>
+                          <a
+                            href={`https://github.com/${encodeURIComponent(row.handle)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="user-handle"
+                          >
+                            @{row.handle}
+                          </a>
+                        </span>
+                      </div>
+                    </td>
+                    <td className="n">
+                      <div className="sh">
+                        <div className="bar" aria-hidden="true">
+                          <i
+                            style={{
+                              width: `${maxTokensPerDay ? (row.tokensPerDay / maxTokensPerDay) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
+                        <span>{SHORT_FORMAT.format(row.tokensPerDay)}</span>
+                      </div>
+                    </td>
+                    <td className="n">
+                      <TokenValue value={row.totalTokens} />
+                    </td>
+                    <td className="n">
+                      {INTEGER_FORMAT.format(row.activeDays)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : viewMode === "pie" ? (
+        <PieChart items={chartItems} totalTokens={totalTokensPerDay} />
+      ) : (
+        <BarChart items={chartItems} maxTokens={maxTokensPerDay} />
+      )}
+    </section>
+  );
+}
+
 function getInitialViewMode(): ViewMode {
   if (typeof window !== "undefined") {
     const params = new URLSearchParams(window.location.search);
@@ -773,6 +1010,11 @@ export function UsageDashboard({ data }: { data: UsageData }) {
   const modelCoverage = data.profileTokens
     ? ((data.observedTokens / data.profileTokens) * 100).toFixed(2)
     : "0.00";
+
+  const idealDailyThroughput = data.throughput.reduce(
+    (sum, row) => sum + row.tokensPerDay,
+    0,
+  );
 
   const availableProviders = useMemo(
     () => Object.keys(data.providerModels).sort(),
@@ -921,6 +1163,22 @@ export function UsageDashboard({ data }: { data: UsageData }) {
         viewMode={viewMode}
         onViewModeChange={handleViewModeChange}
         note="Observed profiles only. Shares use observed model tokens; unknown model families are included as Unattributed."
+      />
+
+      <ThroughputSection
+        rows={data.throughput}
+        viewMode={viewMode}
+        onViewModeChange={handleViewModeChange}
+        note={
+          <>
+            All-time tokens divided by active days recorded on each profile.{" "}
+            {INTEGER_FORMAT.format(data.throughput.length)} of{" "}
+            {INTEGER_FORMAT.format(data.activeUsers)} users have active-day data.{" "}
+            Combined ideal daily throughput:{" "}
+            {SHORT_FORMAT.format(idealDailyThroughput)} tokens/day if every
+            user kept up their pace.
+          </>
+        }
       />
 
       {activeSelectedModel && (
