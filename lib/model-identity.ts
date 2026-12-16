@@ -27,16 +27,19 @@ const MODEL_LABS: readonly [RegExp, string][] = [
   [/^hy\d/, "Tencent"],
   [/^space-bunny$/, "MiniMax"],
   [/^kilo-/, "Kilo"],
+  [/^subq-/, "Subquadratic"],
 ];
 
 const PROVIDER_PREFIX_LABS: readonly [RegExp, string][] = [
   [/^reflection\//, "Reflection AI"],
-  [/^(?:global|us)\.moonshotai\./, "Moonshot AI"],
+  [/^(?:(?:global|us)\.moonshotai\.|moonshotai\/)/, "Moonshot AI"],
   [/^z-ai\//, "Z.ai"],
   [/^(?:alibaba|qwen)\//, "Alibaba"],
+  [/^minimaxai\//, "MiniMax"],
   [/^nvidia\//, "NVIDIA"],
   [/^baidu\//, "Baidu"],
   [/^kilo\//, "Kilo"],
+  [/^subquadratic\//, "Subquadratic"],
 ];
 
 const MODEL_ALIASES = new Map([
@@ -82,11 +85,18 @@ export function normalizeModelId(model: string): string {
     .replace(/\s*\((?:high|medium|low|thinking)\)\s*$/, "")
     .replace(/\s+/g, "-")
     .replace(/^~/, "")
-    .replace(/^(?:global|us)\./, "")
-    .replace(
-      /^(?:antigravity-|deepseek\/|nvidia\/|alibaba\/|minimax\/|qwen\/|z-ai\/|cline-free\/|reflection\/|moonshotai\.|baidu\/)/,
-      "",
-    )
+    .replace(/^(?:global|us)\./, "");
+
+  // Some harnesses nest routing prefixes, so strip them repeatedly.
+  const routingPrefix =
+    /^(?:antigravity-|anthropic\/|nvidia_nim\/|nvidia-nim\/|deepseek\/|nvidia\/|alibaba\/|minimaxai\/|minimax\/|qwen\/|z-ai\/|cline-free\/|reflection\/|moonshotai(?:\.|\/)|baidu\/|subquadratic\/)/;
+  let stripped = id.replace(routingPrefix, "");
+  while (stripped !== id) {
+    id = stripped;
+    stripped = id.replace(routingPrefix, "");
+  }
+
+  id = id
     .replace(/^gemini-(\d+)p(\d+)-/, "gemini-$1.$2-")
     .replace(/:free$/, "")
     .replace(/-free$/, "")
@@ -204,6 +214,7 @@ export function labOriginRegion(lab: string): OriginRegion {
     case "Amazon":
     case "Perplexity":
     case "Reflection AI":
+    case "Subquadratic":
       return "American";
     case "DeepSeek":
     case "Alibaba":
